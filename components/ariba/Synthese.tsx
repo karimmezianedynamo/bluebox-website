@@ -7,6 +7,7 @@ import { FINAL_CASE } from "@/lib/ariba/finalCase";
 import { ACTIVITY_BY_ID, BASE, CONCEPTS, QUIZZES, activityHref, formatDuration } from "@/lib/ariba/program";
 import { useProgress } from "@/lib/ariba/progress";
 import { computeStats } from "@/lib/ariba/stats";
+import { ENV } from "@/lib/ariba/env";
 import { Card, PageHeader, ProgressBar, Ring, btn } from "./ui";
 
 const CERTIFS = [
@@ -24,6 +25,8 @@ export default function Synthese() {
   const [generated, setGenerated] = useState(false);
   const [copied, setCopied] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [savedCopied, setSavedCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const finalTasks = FINAL_CASE.phases.flatMap((p) => p.tasks);
@@ -79,6 +82,10 @@ export default function Synthese() {
     try { await navigator.clipboard.writeText(markdown); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ }
   };
 
+  const copySave = async () => {
+    try { await navigator.clipboard.writeText(exportJson()); setSavedCopied(true); setTimeout(() => setSavedCopied(false), 2000); } catch { setImportMsg("Copie impossible dans ce navigateur."); }
+  };
+
   const download = () => {
     const blob = new Blob([exportJson()], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -99,7 +106,7 @@ export default function Synthese() {
         actions={
           <>
             <button type="button" onClick={() => setGenerated(true)} className={btn.primary}>{generated ? "Actualiser la synthèse" : "Générer ma synthèse"}</button>
-            {generated && <button type="button" onClick={() => window.print()} className={btn.secondary}>Imprimer / PDF</button>}
+            {generated && ENV.canPrint && <button type="button" onClick={() => window.print()} className={btn.secondary}>Imprimer / PDF</button>}
             {generated && <button type="button" onClick={copy} className={btn.secondary}>{copied ? "Copié ✓" : "Copier en Markdown"}</button>}
           </>
         } />
@@ -231,11 +238,20 @@ export default function Synthese() {
             <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Sauvegarde de la progression</p>
             <p className="mt-1 text-sm text-slate-600">Votre progression est stockée dans ce navigateur. Exportez-la pour la conserver ou la transférer sur un autre appareil.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={download} className={btn.secondary}>Exporter (JSON)</button>
+              {ENV.canDownload && <button type="button" onClick={download} className={btn.secondary}>Exporter (JSON)</button>}
+              <button type="button" onClick={copySave} className={btn.secondary}>{savedCopied ? "Sauvegarde copiée ✓" : "Copier la sauvegarde (JSON)"}</button>
               <button type="button" onClick={() => fileRef.current?.click()} className={btn.secondary}>Importer un fichier</button>
               <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={(e) => onImport(e.target.files?.[0])} />
-              <button type="button" onClick={() => { if (window.confirm("Réinitialiser toute la progression ? Cette action est irréversible.")) reset(); }} className={btn.danger}>Réinitialiser</button>
+              {!confirmReset && <button type="button" onClick={() => setConfirmReset(true)} className={btn.danger}>Réinitialiser</button>}
             </div>
+            {confirmReset && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-[#FFF5F4] p-3 text-sm text-slate-700">
+                <span className="font-semibold text-[#C41C14]">Réinitialiser toute la progression ?</span>
+                <span>Activités validées, scores, notes et questions seront effacés. Cette action est irréversible.</span>
+                <button type="button" onClick={() => { reset(); setConfirmReset(false); setImportMsg("Progression réinitialisée."); }} className={btn.danger}>Oui, tout effacer</button>
+                <button type="button" onClick={() => setConfirmReset(false)} className={btn.ghost}>Annuler</button>
+              </div>
+            )}
             {importMsg && <p className="mt-2 text-xs text-slate-600">{importMsg}</p>}
           </Card>
         </div>
